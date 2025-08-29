@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Task Tracker 📝</title>
+<style>
+  body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: #f9f9f9;
+    max-width: 600px;
+    margin: 40px auto;
+    padding: 0 20px;
+    color: #333;
+  }
+  h1 {
+    text-align: center;
+    margin-bottom: 30px;
+    color: #4a90e2;
+  }
+  #taskInput {
+    width: 80%;
+    padding: 10px;
+    font-size: 16px;
+    border-radius: 5px;
+    border: 1px solid #ddd;
+    box-sizing: border-box;
+  }
+  button, .btn {
+    cursor: pointer;
+    padding: 10px 14px;
+    margin-left: 10px;
+    font-size: 16px;
+    border: none;
+    background-color: #4a90e2;
+    color: white;
+    border-radius: 5px;
+    transition: background-color 0.3s ease;
+  }
+  button:hover, .btn:hover {
+    background-color: #357ABD;
+  }
+  ul {
+    list-style-type: none;
+    padding-left: 0;
+  }
+  li {
+    background: white;
+    margin-bottom: 12px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    border-radius: 8px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+  }
+  li.completed span.title {
+    text-decoration: line-through;
+    color: #999;
+  }
+  span.title {
+    flex-grow: 1;
+    margin-left: 10px;
+    font-size: 18px;
+  }
+  span.date {
+    font-size: 12px;
+    color: #999;
+    margin-left: 10px;
+  }
+  .actions button {
+    margin-left: 8px;
+    background-color: #e74c3c;
+  }
+  .actions button:hover {
+    background-color: #c0392b;
+  }
+  #stats {
+    margin-top: 30px;
+    font-size: 14px;
+    color: #555;
+  }
+  #clearCompleted {
+    background-color: #999;
+  }
+  #clearCompleted:hover {
+    background-color: #666;
+  }
+</style>
+</head>
+<body>
+  <h1>Task Tracker 📝</h1>
+
+  <input type="text" id="taskInput" placeholder="Add new task..." />
+  <button onclick="addTask()">Add</button>
+
+  <ul id="taskList"></ul>
+
+  <div id="stats">
+    <p><b>Tasks completed:</b> <span id="completedCount">0</span></p>
+    <p><b>Current streak:</b> <span id="streakCount">0</span> days</p>
+  </div>
+
+  <button id="clearCompleted" class="btn" onclick="clearCompleted()">Clear Completed Tasks</button>
+
+  <script>
+    let tasks = [];
+
+    // Fetch tasks from backend
+    async function fetchTasks() {
+      const res = await fetch('/api/tasks');
+      tasks = await res.json();
+      renderTasks();
+      updateStats();
+    }
+
+    // Render tasks in list
+    function renderTasks() {
+      const list = document.getElementById('taskList');
+      list.innerHTML = '';
+      tasks.forEach(task => {
+        const li = document.createElement('li');
+        li.className = task.completed ? 'completed' : '';
+        li.innerHTML = `
+          <input type="checkbox" ${task.completed ? 'checked' : ''} onchange="toggleTask(${task.id})" />
+          <span class="title">${task.title}</span>
+          <span class="date">${new Date(task.created_at).toLocaleString()}</span>
+          <div class="actions">
+            <button onclick="deleteTask(${task.id})" title="Delete task">🗑️</button>
+          </div>
+        `;
+        list.appendChild(li);
+      });
+    }
+
+    // Add a new task
+    async function addTask() {
+      const input = document.getElementById('taskInput');
+      const title = input.value.trim();
+      if (!title) return alert('Please enter a task');
+
+      await fetch('/api/tasks', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({title})
+      });
+      input.value = '';
+      fetchTasks();
+    }
+
+    // Toggle task complete/incomplete
+    async function toggleTask(id) {
+      await fetch(`/api/tasks/${id}`, {method: 'PATCH'});
+      fetchTasks();
+    }
+
+    // Delete task
+    async function deleteTask(id) {
+      if (!confirm('Delete this task?')) return;
+      await fetch(`/api/tasks/${id}`, {method: 'DELETE'});
+      fetchTasks();
+    }
+
+    // Clear all completed tasks
+    async function clearCompleted() {
+      if (!confirm('Clear all completed tasks?')) return;
+      await fetch('/api/tasks/clear_completed', {method: 'DELETE'});
+      fetchTasks();
+    }
+
+    // Calculate and show stats
+    function updateStats() {
+      const completedTasks = tasks.filter(t => t.completed).length;
+      document.getElementById('completedCount').textContent = completedTasks;
+
+      // Simple streak: count how many consecutive days with at least one completed task
+      let streak = 0;
+      const today = new Date();
+      for(let i=0; ; i++) {
+        const dateToCheck = new Date(today);
+        dateToCheck.setDate(today.getDate() - i);
+        const dayStr = dateToCheck.toISOString().slice(0,10);
+        const completedOnDay = tasks.some(t => t.completed && t.created_at.startsWith(dayStr));
+        if(completedOnDay) streak++;
+        else break;
+      }
+      document.getElementById('streakCount').textContent = streak;
+    }
+
+    // Initial fetch
+    fetchTasks();
+  </script>
+</body>
+</html>
